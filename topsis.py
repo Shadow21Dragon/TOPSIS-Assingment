@@ -1,0 +1,103 @@
+import sys
+import pandas as pd
+import numpy as np
+import os
+
+def topsis(input_file, weights, impacts, output_file):
+
+    # ---------- File check ----------
+    if not os.path.isfile(input_file):
+        print("Error: Input file not found")
+        sys.exit(1)
+
+    # ---------- Read file ----------
+    try:
+        data = pd.read_csv(input_file)
+    except:
+        print("Error: Unable to read CSV file")
+        sys.exit(1)
+
+    # ---------- Column check ----------
+    if data.shape[1] < 3:
+        print("Error: Input file must contain at least 3 columns")
+        sys.exit(1)
+
+    # ---------- Separate values ----------
+    matrix = data.iloc[:, 1:].values
+
+    # ---------- Numeric check ----------
+    try:
+        matrix = matrix.astype(float)
+    except:
+        print("Error: All columns from 2nd to last must be numeric")
+        sys.exit(1)
+
+    # ---------- Weights & Impacts ----------
+    weights = weights.split(",")
+    impacts = impacts.split(",")
+
+    if len(weights) != matrix.shape[1] or len(impacts) != matrix.shape[1]:
+        print("Error: Number of weights, impacts and columns must be same")
+        sys.exit(1)
+
+    try:
+        weights = np.array(weights, dtype=float)
+    except:
+        print("Error: Weights must be numeric")
+        sys.exit(1)
+
+    for i in impacts:
+        if i not in ['+', '-']:
+            print("Error: Impacts must be either + or -")
+            sys.exit(1)
+
+    # ---------- Normalization ----------
+    norm = np.sqrt((matrix ** 2).sum(axis=0))
+    normalized = matrix / norm
+
+    # ---------- Weighted matrix ----------
+    weighted = normalized * weights
+
+    # ---------- Ideal best & worst ----------
+    ideal_best = []
+    ideal_worst = []
+
+    for i in range(weighted.shape[1]):
+        if impacts[i] == '+':
+            ideal_best.append(max(weighted[:, i]))
+            ideal_worst.append(min(weighted[:, i]))
+        else:
+            ideal_best.append(min(weighted[:, i]))
+            ideal_worst.append(max(weighted[:, i]))
+
+    ideal_best = np.array(ideal_best)
+    ideal_worst = np.array(ideal_worst)
+
+    # ---------- Distances ----------
+    dist_best = np.sqrt(((weighted - ideal_best) ** 2).sum(axis=1))
+    dist_worst = np.sqrt(((weighted - ideal_worst) ** 2).sum(axis=1))
+
+    # ---------- Score ----------
+    score = dist_worst / (dist_best + dist_worst)
+
+    # ---------- Rank ----------
+    rank = score.argsort()[::-1] + 1
+
+    # ---------- Output ----------
+    data["Topsis Score"] = score
+    data["Rank"] = rank
+
+    data.to_csv(output_file, index=False)
+    print("Result saved to", output_file)
+
+
+# ---------- Command line ----------
+if __name__ == "__main__":
+
+    if len(sys.argv) != 5:
+        print("Usage: python topsis.py <InputDataFile> <Weights> <Impacts> <OutputFile>")
+        sys.exit(1)
+
+    _, input_file, weights, impacts, output_file = sys.argv
+
+    topsis(input_file, weights, impacts, output_file)
